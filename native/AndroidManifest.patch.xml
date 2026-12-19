@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  在 AndroidManifest.xml 的 <application> 标签上补这三项（其余保持不变）：
+
+    android:localeConfig="@xml/locales_config"
+    android:label="@string/app_name"
+    android:supportsRtl="true"
+
+  并在 <activity> 上确认：
+
+    android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|uiMode"
+    android:name=".MainActivity"
+
+  说明：
+  · localeConfig 让 Android 13+ 的「设置 → 应用 → 文方档 → 语言」出现入口；
+  · AppCompatDelegate.setApplicationLocales()（见 MainActivity.kt）负责真正切换；
+  · configChanges 里加 locale / layoutDirection，切换语言时不会重建整个 WebView；
+  · supportsRtl 打开后系统级布局（对话框、权限弹窗、ActionBar）跟随 RTL；
+    WebView 内容的方向由 index.html 的 <html dir="rtl"> 决定（阿拉伯语自动写入）。
+
+  ── 主题（0.8.0 起）────────────────────────────────────────────
+  前端有两套主题，存在 localStorage['wenfangdang.theme']（'dark' / 'light'，
+  默认 dark）。原生侧要跟随的话需要三件事：
+
+  1) 状态栏 / 导航栏配色与图标明暗
+     WebView 页面里的 <meta name="theme-color"> 只会影响浏览器地址栏（Chrome），
+     Android 原生 Activity 不读它。请在 MainActivity 里加：
+
+        private fun applyChromeTheme(light: Boolean) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            // 浅色页面用深色图标，深色页面用浅色图标
+            controller.isAppearanceLightStatusBars = light
+            controller.isAppearanceLightNavigationBars = light
+            @Suppress("DEPRECATION")
+            window.statusBarColor = if (light) 0xFFF6F0FD.toInt() else 0xFF0E0A19.toInt()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = if (light) 0xFFF6F0FD.toInt() else 0xFF0E0A19.toInt()
+        }
+
+     并在 WebView 里用 JS 通知（与语言桥接同一套 window.WFDNative）：
+
+        addJavascriptInterface(object {
+            @JavascriptInterface fun setTheme(theme: String) {
+                runOnUiThread { applyChromeTheme(theme == "light") }
+            }
+        }, "WFDNative")
+
+     前端侧在 applyTheme() 里加一行：
+        window.WFDNative?.setTheme?.(next)       // 浏览器里为 undefined，安全跳过
+
+  2) 冷启动闪屏背景（避免先黑一下再变白）
+     在 values-night/themes.xml 与 values/themes.xml 里分别把
+     android:windowBackground 设为 #0E0A19 / #F6F0FD；
+     或统一用 @color/window_bg，并在 values-night 覆盖。
+
+  3) 系统栏要不要跟着切 —— 明确取舍
+     本包（WebView + assets 重组）**原生侧还没接**，所以：
+     · 页面内容、弹层、编辑器已经是完整浅色；
+     · Android 状态栏/导航栏仍由宿主 Activity 决定，通常保持深色或跟随系统深色模式，
+       切主题时不会同步变化；
+     · 想让系统栏跟随，需要把上面 1) 的补丁合进宿主工程并重新编译 APK
+       （本仓库只产出 assets + 清单补丁，不参与 Activity 编译）。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application
+      android:label="@string/app_name"
+      android:supportsRtl="true"
+      android:localeConfig="@xml/locales_config">
+  </application>
+</manifest>

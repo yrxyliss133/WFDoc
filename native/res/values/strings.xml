@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面图标名 / 界面语言一致：
+  app/src/main/res/values/strings.xml     → 默认（简体中文）
+  app/src/main/res/values-en/strings.xml  → 英文
+  AndroidManifest.xml 的 <application android:label="@string/app_name">，
+  localeConfig 生效后系统会按 per-app 语言挑对应的 strings.xml。
+-->
+<resources>
+  <string name="app_name">文方档</string>
+</resources>

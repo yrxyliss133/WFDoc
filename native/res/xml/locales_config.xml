@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 13+ 的「设置 → 应用 → 文方档 → 语言」入口。
+  把这个文件放到 app/src/main/res/xml/locales_config.xml，
+  并在 AndroidManifest.xml 的 <application> 上加：
+      android:localeConfig="@xml/locales_config"
+
+  语言清单来自 assets/lang/*.lang；新增语言时这里同步加一行 <locale>。
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+  <locale android:name="zh-CN" />
+  <locale android:name="zh-Hant" />
+  <locale android:name="en" />
+  <locale android:name="ja" />
+  <locale android:name="ko" />
+  <locale android:name="ru" />
+  <locale android:name="es" />
+  <locale android:name="fr" />
+  <locale android:name="de" />
+  <locale android:name="hi" />
+  <locale android:name="pl" />
+  <locale android:name="it" />
+  <locale android:name="pt-BR" />
+  <locale android:name="sv" />
+  <locale android:name="ar" />
+  <locale android:name="el" />
+  <locale android:name="lzh" />
+</locale-config>
