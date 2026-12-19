@@ -14,7 +14,15 @@
   5. apksigner v1+v2 签名（v3 关闭，min-sdk 23）
   6. 校验证书 SHA-256 是否仍为 74a1f142…73d5，否则中止（换签名会覆盖装不上）
 
-工具链路径可用环境变量 AAPT_HOME 覆盖，默认找 PATH 里的 apksigner/zipalign。
+环境变量：
+    AAPT_HOME             build-tools 目录，默认在 PATH 里找 apksigner/zipalign/aapt2
+    WFDOC_KEYSTORE_PASS   keystore 密码（必填，仓库里不保存密码）
+    APP_VERSION           覆盖 versionName，默认取 index.html 里的 APP_VERSION
+    VERSION_CODE          覆盖 versionCode，默认 38
+
+例：
+    export WFDOC_KEYSTORE_PASS='你的密码'
+    python3 tools/build_apk.py
 """
 import hashlib
 import os
@@ -29,9 +37,33 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED_CERT = "74a1f142d9126c8e0f105b3e7c9dfd763aced3d5849e3d34b9c96540429573d5"
 ALIAS = "wenfangdang"
-STOREPASS = os.environ.get("WFDOC_KEYSTORE_PASS", "")
+KEYSTORE = "keystore/wenfangdang.keystore"
+PASS_ENV = "WFDOC_KEYSTORE_PASS"
 MIN_SDK = "23"
 VERSION_NAME_OLD = "0.1.0-v33-6"      # 模板清单里的旧版名（与其等长才能原地改字节）
+
+
+def keystore_pass():
+    """从环境变量取 keystore 密码；密码不落盘、不进仓库。"""
+    value = os.environ.get(PASS_ENV, "")
+    if not value:
+        sys.exit(
+            "缺少环境变量 %s（keystore 密码）。\n"
+            "\n"
+            "先设置再运行：\n"
+            "    macOS / Linux / Git Bash:\n"
+            "        export %s='你的密码'\n"
+            "    Windows PowerShell:\n"
+            "        $env:%s = '你的密码'\n"
+            "    Windows CMD:\n"
+            "        set %s=你的密码\n"
+            "\n"
+            "密码只放在环境变量里，仓库不保存。\n"
+            "如果密码已遗失：只能重新生成 keystore —— 证书指纹随之改变，\n"
+            "新包与旧包签名不一致，无法覆盖安装（须先卸载，本地数据会一起清空，务必先导出）。"
+            % (PASS_ENV, PASS_ENV, PASS_ENV, PASS_ENV)
+        )
+    return value
 
 
 def tool(name):
@@ -50,10 +82,13 @@ def step(msg):
     print("[*] " + msg)
 
 
-def run(cmd):
+def run(cmd, secret=None):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
-        sys.exit("命令失败: %s\n%s\n%s" % (" ".join(cmd), r.stdout, r.stderr))
+        shown = " ".join(cmd)
+        if secret:
+            shown = shown.replace(secret, "***")
+        sys.exit("命令失败: %s\n%s\n%s" % (shown, r.stdout, r.stderr))
     return r.stdout
 
 
@@ -260,18 +295,19 @@ def build(out_name):
     run([tool("zipalign"), "-p", "-f", "4", unsigned, aligned])
 
     step("apksigner 签名")
+    secret = keystore_pass()
     run([
         tool("apksigner"), "sign",
-        "--ks", os.path.join(ROOT, "keystore/wenfangdang.keystore"),
-        "--ks-pass", "pass:" + STOREPASS,
-        "--key-pass", "pass:" + STOREPASS,
+        "--ks", os.path.join(ROOT, KEYSTORE),
+        "--ks-pass", "pass:" + secret,
+        "--key-pass", "pass:" + secret,
         "--ks-key-alias", ALIAS,
         "--min-sdk-version", MIN_SDK,
         "--v1-signing-enabled", "true",
         "--v2-signing-enabled", "true",
         "--v3-signing-enabled", "false",
         "--out", out, aligned,
-    ])
+    ], secret=secret)
     for f in (unsigned, aligned):
         if os.path.exists(f):
             os.remove(f)
@@ -292,6 +328,14 @@ def build(out_name):
 
 
 def main():
+    ks = os.path.join(ROOT, KEYSTORE)
+    if not os.path.exists(ks):
+        sys.exit(
+            "找不到 %s。\n"
+            "签名密钥不入库，请自备 keystore 放到该路径（证书指纹须为 %s，\n"
+            "否则新包无法覆盖安装旧版）。" % (KEYSTORE, EXPECTED_CERT)
+        )
+    keystore_pass()  # 先校验环境变量，免得打到一半才发现没密码
     if len(sys.argv) > 1:
         name = sys.argv[1]
     else:
